@@ -15,6 +15,35 @@ export interface IMenuItem {
   label?: string
 }
 
+/** 列表左侧的筛选维度；每个维度同时只能有一个取值（'all' 表示不筛选）。 */
+export type TorrentFilterKey = 'status' | 'labels' | 'downloadDir' | 'tracker' | 'error'
+
+export const torrentFilterKeys: TorrentFilterKey[] = ['status', 'labels', 'downloadDir', 'tracker', 'error']
+
+/** 参与筛选的全部状态；便于一次性构造、校验与展示。 */
+export interface ITorrentFilterState {
+  search: string
+  status: string
+  labels: string
+  downloadDir: string
+  tracker: string
+  error: string
+  dirMenuMode: 'list' | 'tree'
+  ignoredTrackerPrefixes: string[]
+}
+
+export const isFilterActive = (value?: string) => Boolean(value) && value !== 'all'
+
+/** 状态栏筛选标签：一个已生效的筛选条件对应一个标签。 */
+export interface ITorrentFilterTag {
+  key: TorrentFilterKey
+  /** 维度名称，如「状态」「标签」 */
+  name: string
+  /** 当前取值文案 */
+  value: string
+  type: 'default' | 'success' | 'info' | 'warning' | 'error'
+}
+
 /** 将 Tracker 地址转换为适合展示和匹配的站点键。 */
 export const getTrackerSiteKey = normalizeSiteKey
 /** 检查规则模式是否匹配种子关联的任一站点键。pattern 和 sites 中的值均应已通过 getTrackerSiteKey 归一化。 */
@@ -82,7 +111,6 @@ export const detailFilterOptions = function (
     const prev = labelsSet.get('noLabels')
     labelsSet.set('noLabels', { count: (prev?.count || 0) + 1, label: $t('common.noLabels') })
   }
-
   // tracker 统计：同一个种子对同一个站点只计数一次
   const trackerSites = getTorrentTrackerSites(t, ignoredTrackerPrefixes)
   if (trackerSites.size > 0) {
@@ -280,20 +308,12 @@ export const buildDirMenuList = (
 const normalizeTorrentSearchText = (value: string) => value.toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
 
 // 是否可以过滤这个种子
-export const isFilterTorrents = function (
-  t: Torrent,
-  search: globalThis.Ref<string, string>,
-  statusFilter: globalThis.Ref<string, string>,
-  labelsFilter: globalThis.Ref<string, string>,
-  trackerFilter: globalThis.Ref<string, string>,
-  errorStringFilter: globalThis.Ref<string, string>,
-  downloadDirFilter: globalThis.Ref<string, string>,
-  dirMenuMode: 'list' | 'tree' = 'list',
-  ignoredTrackerPrefixes: string[] = []
-) {
+// 入参使用普通值而不是 ref：调用方（store）先在 effectiveFilters 中统一解析
+// 「当前生效的筛选值」，列表、侧边栏和状态栏标签因此共享同一份状态。
+export const isFilterTorrents = function (t: Torrent, filters: ITorrentFilterState) {
   // === 2. 同时进行过滤判断 ===
   let shouldInclude = true
-  const normalizedSearch = normalizeTorrentSearchText(search.value)
+  const normalizedSearch = normalizeTorrentSearchText(filters.search)
 
   // 搜索过滤
   if (normalizedSearch && !normalizeTorrentSearchText(t.name).includes(normalizedSearch)) {
@@ -301,54 +321,40 @@ export const isFilterTorrents = function (
   }
 
   // 状态过滤
-  if (
-    shouldInclude &&
-    statusFilter.value &&
-    statusFilter.value !== 'all' &&
-    !statusFilterFunMap.get(statusFilter.value)?.(t)
-  ) {
+  if (shouldInclude && isFilterActive(filters.status) && !statusFilterFunMap.get(filters.status)?.(t)) {
     shouldInclude = false
   }
 
   // 标签过滤
-  if (
-    shouldInclude &&
-    labelsFilter.value &&
-    labelsFilter.value !== 'all' &&
-    !(labelsFilter.value == 'noLabels' && (!t.labels || t.labels.length === 0)) &&
-    !t.labels.includes(labelsFilter.value)
-  ) {
-    shouldInclude = false
+  if (shouldInclude && isFilterActive(filters.labels)) {
+    const labels = t.labels || []
+    const isNoLabels = filters.labels === 'noLabels' && labels.length === 0
+    if (!isNoLabels && !labels.includes(filters.labels)) {
+      shouldInclude = false
+    }
   }
 
   // tracker 过滤
-  if (shouldInclude && trackerFilter.value && trackerFilter.value !== 'all') {
-    const trackerSites = getTorrentTrackerSites(t, ignoredTrackerPrefixes)
-    if (
-      !(trackerFilter.value === 'noTracker' && trackerSites.size === 0) &&
-      !trackerSites.has(trackerFilter.value)
-    ) {
+  if (shouldInclude && isFilterActive(filters.tracker)) {
+    const trackerSites = getTorrentTrackerSites(t, filters.ignoredTrackerPrefixes)
+    const isNoTracker = filters.tracker === 'noTracker' && trackerSites.size === 0
+    if (!isNoTracker && !trackerSites.has(filters.tracker)) {
       shouldInclude = false
     }
   }
 
   // 错误过滤
-  if (
-    shouldInclude &&
-    errorStringFilter.value &&
-    errorStringFilter.value !== 'all' &&
-    t.cachedError !== errorStringFilter.value
-  ) {
+  if (shouldInclude && isFilterActive(filters.error) && t.cachedError !== filters.error) {
     shouldInclude = false
   }
 
   // 下载目录过滤
   // - tree 模式：前缀匹配（父目录可筛出其下所有子目录的种子）
   // - list 模式：精确匹配（保留原始扁平菜单的语义）
-  if (shouldInclude && downloadDirFilter.value && downloadDirFilter.value !== 'all') {
-    const filterPath = downloadDirFilter.value
-    const torrentDir = t.downloadDir
-    if (dirMenuMode === 'tree') {
+  if (shouldInclude && isFilterActive(filters.downloadDir)) {
+    const filterPath = filters.downloadDir
+    const torrentDir = t.downloadDir || ''
+    if (filters.dirMenuMode === 'tree') {
       const normalizedFilter = filterPath.replace(/\/+$/, '')
       const normalizedDir = torrentDir.replace(/\/+$/, '')
       const matchesDir = normalizedDir === normalizedFilter || normalizedDir.startsWith(`${normalizedFilter}/`)
@@ -363,20 +369,64 @@ export const isFilterTorrents = function (
   return shouldInclude
 }
 
+const filterTagMeta: Record<TorrentFilterKey, { nameKey: string; type: ITorrentFilterTag['type'] }> = {
+  status: { nameKey: 'statusBar.filterStatus', type: 'success' },
+  labels: { nameKey: 'statusBar.filterLabels', type: 'info' },
+  downloadDir: { nameKey: 'statusBar.filterDownloadDir', type: 'default' },
+  tracker: { nameKey: 'statusBar.filterTracker', type: 'warning' },
+  error: { nameKey: 'statusBar.filterError', type: 'error' }
+}
+
+/** 把筛选值转成展示文案：状态用本地化名称，特殊值（无标签/无Tracker）单独翻译。 */
+export const getFilterValueLabel = (
+  key: TorrentFilterKey,
+  value: string,
+  $t: (key: string) => string
+): string => {
+  if (key === 'status') {
+    return statusFilters.find((filter) => filter.key === value)?.label($t) ?? value
+  }
+  if (key === 'labels' && value === 'noLabels') {
+    return $t('common.noLabels')
+  }
+  if (key === 'tracker' && value === 'noTracker') {
+    return $t('common.noTracker')
+  }
+  return value
+}
+
+/** 依据当前生效的筛选值生成状态栏标签，顺序与侧边栏一致，未生效的维度不产生标签。 */
+export const buildFilterTags = (
+  values: Record<TorrentFilterKey, string>,
+  $t: (key: string) => string
+): ITorrentFilterTag[] => {
+  const tags: ITorrentFilterTag[] = []
+  for (const key of torrentFilterKeys) {
+    const value = values[key]
+    if (!isFilterActive(value)) {
+      continue
+    }
+    tags.push({
+      key,
+      name: $t(filterTagMeta[key].nameKey),
+      value: getFilterValueLabel(key, value, $t),
+      type: filterTagMeta[key].type
+    })
+  }
+  return tags
+}
+
 // 排序
-export const sortTorrents = function (
-  filtered: Torrent[],
-  sortKey: globalThis.Ref<string, string>,
-  sortOrder: globalThis.Ref<string, string>
-) {
+export const sortTorrents = function (filtered: Torrent[], sortKey: string, sortOrder: 'asc' | 'desc') {
+  const ascending = sortOrder === 'asc'
   const getSortValue = (torrent: Torrent) => {
-    if (sortKey.value === 'percentDone') {
+    if (sortKey === 'percentDone') {
       return getTorrentProgress(torrent)
     }
-    if (sortKey.value === 'eta') {
+    if (sortKey === 'eta') {
       return getEtaSeconds(torrent)
     }
-    return torrent[sortKey.value as keyof Torrent]
+    return torrent[sortKey as keyof Torrent]
   }
   filtered.sort((a, b) => {
     const aValue = getSortValue(a)
@@ -386,41 +436,41 @@ export const sortTorrents = function (
       return 0
     }
     if (aValue == null) {
-      return sortOrder.value === 'asc' ? -1 : 1
+      return ascending ? -1 : 1
     }
     if (bValue == null) {
-      return sortOrder.value === 'asc' ? 1 : -1
+      return ascending ? 1 : -1
     }
     // 数字、字符串、日期
     let result = 0
     if (aValue === bValue) {
       result = 0
     } else if (typeof aValue === 'number' && typeof bValue === 'number') {
-      result = sortOrder.value === 'asc' ? aValue - bValue : bValue - aValue
+      result = ascending ? aValue - bValue : bValue - aValue
     } else if (typeof aValue === 'string' && typeof bValue === 'string') {
-      result = sortOrder.value === 'asc' ? aValue.localeCompare(bValue) : bValue.localeCompare(aValue)
+      result = ascending ? aValue.localeCompare(bValue) : bValue.localeCompare(aValue)
     }
 
     // 特殊列的多级排序处理
     // 1. 如果是做种人数列 (peersSendingToUs)，在活跃做种人数相等时，比较总做种人数 (cachedSeedsTotal)
-    if (result === 0 && sortKey.value === 'peersSendingToUs') {
+    if (result === 0 && sortKey === 'peersSendingToUs') {
       const aSeeds = a.cachedSeedsTotal ?? 0
       const bSeeds = b.cachedSeedsTotal ?? 0
-      result = sortOrder.value === 'asc' ? aSeeds - bSeeds : bSeeds - aSeeds
+      result = ascending ? aSeeds - bSeeds : bSeeds - aSeeds
     }
     // 2. 如果是下载人数列 (peersGettingFromUs)，在活跃下载人数相等时，比较总下载人数 (cachedPeersTotal)
-    else if (result === 0 && sortKey.value === 'peersGettingFromUs') {
+    else if (result === 0 && sortKey === 'peersGettingFromUs') {
       const aPeers = a.cachedPeersTotal ?? 0
       const bPeers = b.cachedPeersTotal ?? 0
-      result = sortOrder.value === 'asc' ? aPeers - bPeers : bPeers - aPeers
+      result = ascending ? aPeers - bPeers : bPeers - aPeers
     }
 
     // 其他类型（如布尔、对象等）
     // result = 0 时，说明字段值相等，需要二次排序
-    if (result === 0 && sortKey.value !== 'name') {
+    if (result === 0 && sortKey !== 'name') {
       const aName = a.name || ''
       const bName = b.name || ''
-      result = sortOrder.value === 'asc' ? aName.localeCompare(bName) : bName.localeCompare(aName)
+      result = ascending ? aName.localeCompare(bName) : bName.localeCompare(aName)
     }
     return result
   })
@@ -524,24 +574,28 @@ export const getPeersTotal = (torrent: Torrent): number => {
   return peers
 }
 
-// 处理 torrent 数据
-export const processTorrent = (torrent: Torrent, includeDerivedFields = true) => {
-  const processed = { ...torrent }
+/** 归一化字段格式（统一路径分隔符），不计算派生字段。 */
+export const normalizeTorrent = (torrent: Torrent): Torrent => {
+  const normalized = { ...torrent }
   if (typeof torrent.downloadDir === 'string') {
-    processed.downloadDir = torrent.downloadDir.replace(/\\/g, '/')
+    normalized.downloadDir = torrent.downloadDir.replace(/\\/g, '/')
   }
-  if (!includeDerivedFields) {
-    return processed
-  }
-  return {
-    ...processed,
-    cachedError: getTorrentError(torrent),
-    cachedTrackerStatus: getTrackerStatus(torrent),
-    // 主要的 tracker，并进行格式化
-    cachedMainTracker: getTorrentMainTracker(torrent),
-    //做种总数
-    cachedSeedsTotal: getSeedsTotal(torrent),
-    // 当前下载总数
-    cachedPeersTotal: getPeersTotal(torrent)
-  }
+  return normalized
 }
+
+/**
+ * 计算列表展示用的派生字段。
+ * 轻量轮询与完整拉取合并后都要调用一次，否则错误状态、站点统计会停留在上次完整刷新的结果。
+ */
+export const withDerivedFields = (torrent: Torrent): Torrent => ({
+  ...torrent,
+  cachedError: getTorrentError(torrent),
+  cachedTrackerStatus: getTrackerStatus(torrent),
+  // 主要的 tracker，并进行格式化
+  cachedMainTracker: getTorrentMainTracker(torrent),
+  //做种总数
+  cachedSeedsTotal: getSeedsTotal(torrent),
+  // 当前下载总数
+  cachedPeersTotal: getPeersTotal(torrent)
+})
+

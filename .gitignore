@@ -13,3 +13,6 @@ dist
 dev-dist
 .idea
 .env.development
+/web
+/web.zip
+/transmission-web.zip

@@ -1,13 +1,37 @@
-import { defineConfig, loadEnv } from 'vite'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import Unocss from 'unocss/vite'
 import Components from 'unplugin-vue-components/vite'
 import { NaiveUiResolver } from 'unplugin-vue-components/resolvers'
 import { fileURLToPath, URL } from 'node:url'
+import path from 'node:path'
 import svgLoader from 'vite-svg-loader'
 import AutoImport from 'unplugin-auto-import/vite'
 import fs from 'node:fs'
 import { VitePWA } from 'vite-plugin-pwa'
+
+/**
+ * Transmission 会按 UA 把移动端请求指向 index.mobile.html。
+ * 本项目是同一套响应式 SPA，因此构建结束后复制一份入口，避免移动端部署后 404。
+ */
+function mobileIndexPlugin(): Plugin {
+  let outDir = 'dist'
+  return {
+    name: 'transmission-mobile-index',
+    apply: 'build',
+    configResolved(config) {
+      outDir = config.build.outDir
+    },
+    closeBundle() {
+      const source = path.resolve(outDir, 'index.html')
+      if (!fs.existsSync(source)) {
+        return
+      }
+      fs.copyFileSync(source, path.resolve(outDir, 'index.mobile.html'))
+    }
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd())
@@ -59,6 +83,7 @@ export default defineConfig(({ mode }) => {
       vue(),
       svgLoader(),
       Unocss(),
+      mobileIndexPlugin(),
       AutoImport({
         imports: ['vue', '@vueuse/core', 'vue-router'],
         dts: 'src/auto-imports.d.ts',

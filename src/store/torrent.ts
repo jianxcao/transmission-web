@@ -2,23 +2,30 @@ import type { Torrent } from '@/api/rpc'
 import { rpc } from '@/api/rpc'
 import { useColumns } from '@/composables/useColumns'
 import { useSelection } from '@/composables/useSelection'
+import i18n from '@/i18n'
 import { useSettingStore } from '@/store/setting'
 import { useSessionStore } from './session'
 import { defineStore } from 'pinia'
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, type Ref } from 'vue'
 import {
   buildDirMenuList,
   buildDirMenuTree,
+  buildFilterTags,
   detailFilterOptions,
   getTorrentTrackerSites,
   getTrackerSiteKey,
+  isFilterActive,
   matchesTrackerHost,
+  normalizeTorrent,
   pruneTrackerSitesCache,
   isFilterTorrents,
   mapToOptions,
-  processTorrent,
   sortTorrents,
-  type IMenuItem
+  torrentFilterKeys,
+  withDerivedFields,
+  type IMenuItem,
+  type ITorrentFilterState,
+  type TorrentFilterKey
 } from './torrentUtils'
 
 const listFields = [
@@ -154,12 +161,21 @@ export const useTorrentStore = defineStore('torrent', () => {
   // 搜索关键字
   const search = ref('')
 
-  // 过滤条件（单选）
+  // 过滤条件（单选，'all' 表示该维度不参与筛选）
   const statusFilter = ref<string>('all')
   const labelsFilter = ref<string>('all')
   const trackerFilter = ref<string>('all')
   const errorStringFilter = ref<string>('all')
   const downloadDirFilter = ref<string>('all')
+
+  // 各筛选维度的 ref，供「清除单个筛选」与状态栏标签复用，避免多处手写映射
+  const filterRefs = {
+    status: statusFilter,
+    labels: labelsFilter,
+    downloadDir: downloadDirFilter,
+    tracker: trackerFilter,
+    error: errorStringFilter
+  } satisfies Record<TorrentFilterKey, Ref<string>>
 
   // 列显示相关逻辑抽离
   const {
@@ -174,95 +190,120 @@ export const useTorrentStore = defineStore('torrent', () => {
     getColumnTitle
   } = useColumns()
 
-  // 真正的一次循环计算所有数据
-  const computedData = computed(() => {
-    // 初始化统计集合
+  // 统计各筛选维度的可选值（标签/站点/错误/目录/状态）。
+  // 只依赖种子数据与相关设置，与筛选条件解耦：切换筛选时不重算整表统计。
+  const filterFacets = computed(() => {
     const labelsSet = new Map<string, IMenuItem>()
-    labelsSet.set('noLabels', { count: 0, label: '无标签' })
     const trackerSet = new Map<string, IMenuItem>()
     const errorStringSet = new Map<string, IMenuItem>()
     const downloadDirSet = new Map<string, IMenuItem>()
     const statusSet = new Map<string, IMenuItem>()
 
-    // 存储过滤后的结果
-    const filtered: Torrent[] = []
-    //  生成索引映射
-    const mapFilterTorrentsIndex: Record<number, number> = {}
-    const mapTorrentsIndex: Record<number, number> = {}
-
     // 目录菜单当前模式（read once，使其参与依赖收集）
     const dirMenuMode = settingStore.setting.dirMenuMode
     const ignoredTrackerPrefixes = settingStore.setting.ignoredTrackerPrefixes
 
-    // 一次循环完成所有计算：统计 + 过滤
-    torrents.value.forEach((t, idx) => {
-      mapTorrentsIndex[t.id] = idx
-      // 将选项全部放到 map 中
+    torrents.value.forEach((t) => {
       detailFilterOptions(t, labelsSet, trackerSet, errorStringSet, downloadDirSet, statusSet, ignoredTrackerPrefixes)
-      // 如果通过所有过滤条件，加入结果数组
-      if (
-        isFilterTorrents(
-          t,
-          search,
-          statusFilter,
-          labelsFilter,
-          trackerFilter,
-          errorStringFilter,
-          downloadDirFilter,
-          dirMenuMode,
-          ignoredTrackerPrefixes
-        )
-      ) {
-        filtered.push(t)
-      }
     })
 
-    // === 3. 排序（只对过滤后的数据进行排序） ===
-    if (sortKey.value) {
-      sortTorrents(filtered, sortKey, sortOrder)
-    }
-    filtered.forEach((t, idx) => {
-      mapFilterTorrentsIndex[t.id] = idx
-    })
-    // 检测所有的 filter 的值是否在 map 里面，如果不在重置成全部
-    if (!statusSet.get(statusFilter.value)) {
-      statusFilter.value = 'all'
-    }
-    if (!labelsSet.get(labelsFilter.value)) {
-      labelsFilter.value = 'all'
-    }
-    if (!trackerSet.get(trackerFilter.value)) {
-      trackerFilter.value = 'all'
-    }
-    if (!errorStringSet.get(errorStringFilter.value)) {
-      errorStringFilter.value = 'all'
-    }
     // 根据用户配置生成目录菜单：扁平 (list) 或 树形 (tree)
     // validKeys 用于校验当前过滤值是否仍然有效（数据/模式变化后失效则重置）
     const dirMenu = dirMenuMode === 'tree' ? buildDirMenuTree(downloadDirSet) : buildDirMenuList(downloadDirSet)
-    if (!dirMenu.validKeys.has(downloadDirFilter.value)) {
-      downloadDirFilter.value = 'all'
-    }
-    const options = {
-      labelsOptions: mapToOptions(labelsSet, torrents.value.length),
-      trackerOptions: mapToOptions(trackerSet, torrents.value.length),
-      errorStringOptions: mapToOptions(errorStringSet, torrents.value.length),
-      downloadDirOptions: mapToOptions(downloadDirSet, torrents.value.length),
-      downloadDirMenuOptions: dirMenu.options,
-      statusOptions: mapToOptions(statusSet, torrents.value.length)
-    }
+    const total = torrents.value.length
     return {
-      options,
-      filterTorrents: filtered,
-      mapFilterTorrentsIndex,
-      mapTorrentsIndex: mapTorrentsIndex
+      labelsSet,
+      trackerSet,
+      errorStringSet,
+      downloadDirSet,
+      statusSet,
+      dirValidKeys: dirMenu.validKeys,
+      options: {
+        labelsOptions: mapToOptions(labelsSet, total),
+        trackerOptions: mapToOptions(trackerSet, total),
+        errorStringOptions: mapToOptions(errorStringSet, total),
+        downloadDirOptions: mapToOptions(downloadDirSet, total),
+        downloadDirMenuOptions: dirMenu.options,
+        statusOptions: mapToOptions(statusSet, total)
+      }
     }
   })
 
-  // 从合并的 computed 中提取各个部分
-  const options = computed(() => computedData.value.options)
-  const filterTorrents = computed(() => computedData.value.filterTorrents)
-  const mapFilterTorrentsIndex = computed(() => computedData.value.mapFilterTorrentsIndex)
+  const options = computed(() => filterFacets.value.options)
+
+  // 当前真正生效的筛选值：数据变化后某个筛选值已不存在时回退为「全部」。
+  // 列表、侧边栏选中态与状态栏标签都读这一份结果，三者不会再出现不同步。
+  const effectiveFilters = computed<ITorrentFilterState>(() => {
+    const facets = filterFacets.value
+    return {
+      search: search.value,
+      status: facets.statusSet.has(statusFilter.value) ? statusFilter.value : 'all',
+      labels: facets.labelsSet.has(labelsFilter.value) ? labelsFilter.value : 'all',
+      downloadDir: facets.dirValidKeys.has(downloadDirFilter.value) ? downloadDirFilter.value : 'all',
+      tracker: facets.trackerSet.has(trackerFilter.value) ? trackerFilter.value : 'all',
+      error: facets.errorStringSet.has(errorStringFilter.value) ? errorStringFilter.value : 'all',
+      dirMenuMode: settingStore.setting.dirMenuMode,
+      ignoredTrackerPrefixes: settingStore.setting.ignoredTrackerPrefixes
+    }
+  })
+
+  // 把生效值写回 ref（不在 computed 内改状态，避免派生计算产生副作用）
+  watch(
+    effectiveFilters,
+    (filters) => {
+      for (const key of torrentFilterKeys) {
+        if (filterRefs[key].value !== filters[key]) {
+          filterRefs[key].value = filters[key]
+        }
+      }
+    },
+    { immediate: true }
+  )
+
+  // 过滤 + 排序：只在种子数据或筛选条件变化时重新计算
+  const filterTorrents = computed(() => {
+    const filters = effectiveFilters.value
+    const filtered = torrents.value.filter((torrent) => isFilterTorrents(torrent, filters))
+    if (sortKey.value) {
+      sortTorrents(filtered, sortKey.value, sortOrder.value)
+    }
+    return filtered
+  })
+
+  const mapFilterTorrentsIndex = computed(() => {
+    const index: Record<number, number> = {}
+    filterTorrents.value.forEach((torrent, idx) => {
+      index[torrent.id] = idx
+    })
+    return index
+  })
+
+  // 全量种子索引，与筛选无关，轮询时不必为了拿到索引而重算筛选结果
+  const mapTorrentsIndex = computed(() => {
+    const index: Record<number, number> = {}
+    torrents.value.forEach((torrent, idx) => {
+      index[torrent.id] = idx
+    })
+    return index
+  })
+
+  // 状态栏展示用：当前生效的筛选条件（多个筛选同时存在时全部列出）
+  const activeFilterTags = computed(() => {
+    const values = {} as Record<TorrentFilterKey, string>
+    for (const key of torrentFilterKeys) {
+      values[key] = filterRefs[key].value
+    }
+    return buildFilterTags(values, i18n.global.t)
+  })
+
+  /** 只清除指定维度的筛选（恢复为「全部」），其它筛选条件与列表结果保持不变。 */
+  function clearFilter(key: TorrentFilterKey) {
+    const target = filterRefs[key]
+    if (target && isFilterActive(target.value)) {
+      target.value = 'all'
+    }
+  }
+
   const scrollToTorrentId = ref<number | null>(null)
   const scrollToTorrentRequest = ref(0)
 
@@ -429,24 +470,25 @@ export const useTorrentStore = defineStore('torrent', () => {
         fullFetch = true
       }
       const old = torrents.value
+      const oldIndex = mapTorrentsIndex.value
       let newRes = res?.arguments?.torrents || []
       newRes = newRes.map((t) => {
-        const processed = processTorrent(t, fullFetch)
-        let item: Torrent
-        const index = computedData.value.mapTorrentsIndex[processed.id]
-        if (!fullFetch && index >= 0) {
-          const updates = Object.fromEntries(
-            pollingFields
-              .filter((field) => field in processed)
-              .map((field) => [field, processed[field as keyof Torrent]])
-          )
-          item = Object.assign({}, old[index], updates)
-        } else if (index >= 0) {
-          item = Object.assign({}, old[index], processed)
-        } else {
-          item = processed
+        const incoming = normalizeTorrent(t)
+        const index = oldIndex[incoming.id]
+        if (index === undefined) {
+          return withDerivedFields(incoming)
         }
-        return item
+        if (fullFetch) {
+          return withDerivedFields({ ...old[index], ...incoming })
+        }
+        // 轻量轮询只合并高频字段；派生字段（错误、tracker 状态、站点统计）
+        // 必须在合并之后重算，否则要等到下次完整刷新才会更新。
+        const updates = Object.fromEntries(
+          pollingFields
+            .filter((field) => field in incoming)
+            .map((field) => [field, incoming[field as keyof Torrent]])
+        )
+        return withDerivedFields({ ...old[index], ...updates })
       })
       torrents.value = newRes
       const activeIds = new Set(newRes.map((t) => t.id))
@@ -479,9 +521,10 @@ export const useTorrentStore = defineStore('torrent', () => {
         type: 'detail'
       }
     })
-    const index = computedData.value.mapTorrentsIndex[id]
-    if (index >= 0 && res?.arguments?.torrents?.[0]) {
-      Object.assign(torrents.value[index], res?.arguments?.torrents?.[0])
+    const index = mapTorrentsIndex.value[id]
+    const detail = res?.arguments?.torrents?.[0]
+    if (index !== undefined && detail) {
+      Object.assign(torrents.value[index], normalizeTorrent(detail))
     }
   }
 
@@ -511,6 +554,8 @@ export const useTorrentStore = defineStore('torrent', () => {
     fetchTick,
     filterTorrents,
     mapFilterTorrentsIndex,
+    activeFilterTags,
+    clearFilter,
     statusFilter,
     labelsFilter,
     trackerFilter,
