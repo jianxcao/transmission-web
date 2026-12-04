@@ -135,7 +135,7 @@
   "aboutDialog": {
     "title": "关于 Transmission Web",
     "webClient": "Transmission Web 前端",
-    "version": "版本: {version}",
+    "version": "TR版本: {version}",
     "clientVersion": "客户端版本: {version}",
     "server": "服务器: {server}",
     "author": "作者"
@@ -191,10 +191,15 @@
     "low": "低"
   },
   "statusBar": {
-    "version": "TR版本: {version}",
-    "server": "服务器: {server}",
     "upload": "↑ 上传: {rate} ({limit})",
     "download": "↓ 下载: {rate} ({limit})",
+    "filterTag": "{name}：{value}",
+    "clearFilter": "移除该筛选条件（{name}：{value}）",
+    "filterStatus": "状态",
+    "filterLabels": "标签",
+    "filterDownloadDir": "目录",
+    "filterTracker": "站点",
+    "filterError": "错误",
     "totalSize": "文件总大小: {size}",
     "selectedSize": "选中大小: {size}",
     "freeSpace": "剩余空间: {size}",
