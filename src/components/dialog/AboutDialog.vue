@@ -5,8 +5,8 @@
     </template>
     <div>
       <div>{{ $t('aboutDialog.webClient') }}</div>
-      <div>{{ $t('aboutDialog.version', { version: session?.['version'] ?? '--' }) }}</div>
       <div>{{ $t('aboutDialog.clientVersion', { version: clientVersion }) }}</div>
+      <div>{{ $t('aboutDialog.version', { version: session?.['version'] ?? '--' }) }}</div>
       <div>{{ $t('aboutDialog.server', { server: serverHost }) }}</div>
       <a class="mt-2" href="https://github.com/jianxcao/transmission-web"
         >{{ $t('aboutDialog.author') }}: jianxcao@126.com</a
@@ -18,8 +18,7 @@
   </n-modal>
 </template>
 <script setup lang="ts">
-import { useSessionStore } from '@/store'
-import { useSettingStore } from '@/store'
+import { useSessionStore, useSettingStore } from '@/store'
 import { useI18n } from 'vue-i18n'
 import { computed } from 'vue'
 
@@ -34,7 +33,8 @@ function onUpdateShow(v: boolean) {
 
 const sessionStore = useSessionStore()
 const session = computed(() => sessionStore.session)
-const serverHost = settingStore.serverHost
+// 保持响应式：切换服务器后「关于」里的地址同步更新
+const serverHost = computed(() => settingStore.serverHost)
 
 // 从 package.json 获取客户端版本号
 const clientVersion = computed(() => {

@@ -135,7 +135,7 @@
   "aboutDialog": {
     "title": "About Transmission Web",
     "webClient": "Transmission Web Frontend",
-    "version": "Version: {version}",
+    "version": "Transmission Version: {version}",
     "clientVersion": "Client Version: {version}",
     "server": "Server: {server}",
     "author": "Author"
@@ -191,10 +191,15 @@
     "low": "Low"
   },
   "statusBar": {
-    "version": "TR Version: {version}",
-    "server": "Server: {server}",
     "upload": "↑ Upload: {rate} ({limit})",
     "download": "↓ Download: {rate} ({limit})",
+    "filterTag": "{name}: {value}",
+    "clearFilter": "Remove this filter ({name}: {value})",
+    "filterStatus": "Status",
+    "filterLabels": "Labels",
+    "filterDownloadDir": "Directory",
+    "filterTracker": "Tracker",
+    "filterError": "Error",
     "totalSize": "Total Size: {size}",
     "selectedSize": "Selected Size: {size}",
     "freeSpace": "Free Space: {size}",

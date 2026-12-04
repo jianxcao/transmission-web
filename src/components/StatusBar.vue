@@ -1,6 +1,29 @@
 <template>
   <footer :class="[$style.footer, props.class]">
-    <div class="flex items-start gap-1 overflow-hidden flex-1 flex-wrap h-full py-[5px]">
+    <div :class="$style.info">
+      <template v-if="activeFilterTags.length > 0">
+        <n-tag
+          v-for="tag in activeFilterTags"
+          :key="tag.key"
+          :type="tag.type"
+          size="small"
+          closable
+          :internal-close-focusable="false"
+          :internal-close-is-button-tag="false"
+          :class="$style.filterTag"
+          :title="clearFilterTip(tag)"
+          :aria-label="clearFilterTip(tag)"
+          role="button"
+          tabindex="0"
+          @click="onClearFilter(tag.key)"
+          @keydown.enter.prevent="onClearFilter(tag.key)"
+          @keydown.space.prevent="onClearFilter(tag.key)"
+          @close="onClearFilter(tag.key)"
+        >
+          <span :class="$style.filterTagText">{{ filterTagText(tag) }}</span>
+        </n-tag>
+        <span :class="$style.divider" aria-hidden="true" />
+      </template>
       <n-tag v-for="(item, i) in infoTags" :key="i" :type="item.type" size="small">{{ item.text }}</n-tag>
     </div>
     <div :class="$style.actions">
@@ -87,7 +110,7 @@
       </n-button>
     </div>
   </footer>
-  <AboutDialog v-model:show="showAbout" :version="session?.['version']" :server="serverHost" author="..." />
+  <AboutDialog v-model:show="showAbout" />
   <GlobalSpeedLimitDialog
     v-model:show="showSpeedLimitDialog"
     :direction="speedLimitDirection"
@@ -110,7 +133,13 @@ import {
 } from '@vicons/ionicons5'
 import { useMessage } from 'naive-ui'
 import { useI18n } from 'vue-i18n'
-import { getTorrentTrackerSites, getTrackerSiteKey, matchesTrackerHost } from '@/store/torrentUtils'
+import {
+  getTorrentTrackerSites,
+  getTrackerSiteKey,
+  matchesTrackerHost,
+  type ITorrentFilterTag,
+  type TorrentFilterKey
+} from '@/store/torrentUtils'
 
 const props = defineProps<{
   class?: string
@@ -243,8 +272,6 @@ const limit = computed(() => {
   }
 })
 
-const serverHost = computed(() => settingStore.serverHost)
-
 // 主题切换（naive-ui）
 const isDark = computed(() => settingStore.setting.theme === 'dark')
 function onToggleTheme() {
@@ -310,14 +337,22 @@ const transferItems = computed(() => [
 ])
 
 const infoTags = computed(() => [
-  { text: $t('statusBar.version', { version: session.value?.['version'] ?? '--' }), type: 'info' as const },
-  { text: $t('statusBar.server', { server: serverHost.value }), type: 'info' as const },
   { text: $t('statusBar.totalSize', { size: formatSize(totalSize.value) }), type: 'info' as const },
   ...(selectedSize.value > 0
     ? [{ text: $t('statusBar.selectedSize', { size: formatSize(selectedSize.value) }), type: 'info' as const }]
     : []),
   { text: $t('statusBar.freeSpace', { size: formatSize(limit.value.freeSpace) }), type: 'info' as const }
 ])
+
+// 当前生效的筛选条件（TR 版本、服务器地址已移至「关于」）
+const activeFilterTags = computed(() => torrentStore.activeFilterTags)
+const filterTagText = (tag: ITorrentFilterTag) => $t('statusBar.filterTag', { name: tag.name, value: tag.value })
+const clearFilterTip = (tag: ITorrentFilterTag) =>
+  $t('statusBar.clearFilter', { name: tag.name, value: tag.value })
+
+function onClearFilter(key: TorrentFilterKey) {
+  torrentStore.clearFilter(key)
+}
 </script>
 
 <style module lang="less">
@@ -334,11 +369,83 @@ const infoTags = computed(() => [
   gap: 16px;
 }
 
+.info {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  height: 100%;
+  padding: 5px 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  > * {
+    flex: none;
+  }
+}
+
+// 可点击移除的筛选标签
+.filterTag {
+  cursor: pointer;
+
+  &:hover {
+    opacity: 0.8;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 1px;
+  }
+}
+
+.filterTagText {
+  display: block;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.divider {
+  width: 1px;
+  height: 14px;
+  margin: 0 2px;
+  background: var(--border-color);
+}
+
 .actions {
   display: flex;
   align-items: center;
   flex-shrink: 0;
   height: 100%;
+}
+
+// 窄屏：状态栏整体横向滚动，保证筛选标签与右侧速度信息都能看到（不再是标签被挤成 0 宽）
+@media (max-width: 768px) {
+  .footer {
+    gap: 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  .info {
+    flex: 0 0 auto;
+    overflow: visible;
+  }
+
+  .filterTagText {
+    max-width: 140px;
+  }
 }
 
 .trackerStats {
@@ -406,21 +513,11 @@ const infoTags = computed(() => [
 }
 
 @media (max-width: 720px) {
-  .actions {
-    min-width: 0;
-    flex-shrink: 1;
-
-    > :not(.transfer) {
-      flex-shrink: 0;
-    }
-  }
-
   .total {
     display: none;
   }
 
   .transfer {
-    min-width: 0;
     padding: 0 6px;
   }
 }

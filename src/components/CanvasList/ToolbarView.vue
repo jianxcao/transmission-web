@@ -40,7 +40,6 @@ const toolbarStore = useToolbarStore()
 const torrentStore = useTorrentStore()
 
 function onSelectModeClick() {
-  console.log('onSelectModeClick')
   toolbarStore.setSelectMode(!toolbarStore.selectMode)
   if (!toolbarStore.selectMode) {
     torrentStore.clearSelectedKeys()
