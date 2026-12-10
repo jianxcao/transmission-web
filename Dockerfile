@@ -1,4 +1,4 @@
-FROM node:23-alpine AS node_builder
+FROM --platform=$BUILDPLATFORM node:23-alpine AS node_builder
 WORKDIR /build
 
 # 先复制依赖相关文件，利用Docker缓存层
