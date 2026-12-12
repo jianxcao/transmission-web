@@ -7,6 +7,17 @@
     <canvas class="canvas-body" ref="bodyCanvas"></canvas>
   </div>
   <RowMenu v-model:show="showDropdown" :x="rowMenuX" :y="rowMenuY" to="body" :id="rowMenuId" />
+  <!-- 名称悬停 2 秒后显示该种子的存储目录；teleport 到 body 避免被列表容器裁剪 -->
+  <Teleport to="body">
+    <div
+      v-if="nameTooltip"
+      class="name-tooltip"
+      :style="{ left: nameTooltip.x + 'px', top: nameTooltip.y + 'px' }"
+    >
+      <div class="name-tooltip__title">{{ $t('common.storageLocation') }}</div>
+      <div class="name-tooltip__path">{{ nameTooltip.path }}</div>
+    </div>
+  </Teleport>
 </template>
 <script setup lang="ts">
 import type { Torrent } from '@/api/rpc'
@@ -48,7 +59,8 @@ defineExpose({
   onRowClick,
   onRowContextMenu,
   onKeyDown,
-  handleLongtap
+  handleLongtap,
+  hideNameTooltip
 })
 const tableStore = useTableStore()
 const torrentStore = useTorrentStore()
@@ -70,6 +82,61 @@ const containerWidth = computed(() => {
 // 开始渲染的偏移
 const startY = computed(() => tableStore.startY)
 const hoverRowIndex = ref<number | null>(null)
+
+/** 名称列悬停 2 秒后显示该种子的存储目录 */
+const NAME_TOOLTIP_DELAY = 2000
+const nameTooltip = ref<{ path: string, x: number, y: number } | null>(null)
+let nameTooltipTimer: number | null = null
+let nameTooltipKey = ''
+let lastPointer = { x: 0, y: 0 }
+
+function hideNameTooltip() {
+  if (nameTooltipTimer !== null) {
+    window.clearTimeout(nameTooltipTimer)
+    nameTooltipTimer = null
+  }
+  nameTooltipKey = ''
+  if (nameTooltip.value) {
+    nameTooltip.value = null
+  }
+}
+
+/** 判断鼠标是否落在“名称”列上（列按 visibleColumns 顺序累加宽度布局） */
+function isNameColumn(clientX: number) {
+  const canvas = bodyCanvas.value
+  if (!canvas) {
+    return false
+  }
+  const offsetX = clientX - canvas.getBoundingClientRect().left
+  let x = tableStore.startX
+  for (let i = tableStore.visibleStartCol; i <= tableStore.visibleEndCol; i++) {
+    const col = visibleColumns.value[i]
+    if (!col) {
+      continue
+    }
+    if (offsetX >= x && offsetX < x + col.width) {
+      return col.key === 'name'
+    }
+    x += col.width
+  }
+  return false
+}
+
+function scheduleNameTooltip(row: Torrent) {
+  const key = String(row.id)
+  // 同一行内轻微移动不重新计时，否则气泡总被打断
+  if (nameTooltipKey === key) {
+    return
+  }
+  hideNameTooltip()
+  nameTooltipKey = key
+  nameTooltipTimer = window.setTimeout(() => {
+    nameTooltipTimer = null
+    const width = 360
+    const left = Math.max(8, Math.min(lastPointer.x + 14, window.innerWidth - width - 8))
+    nameTooltip.value = { path: row.downloadDir, x: left, y: lastPointer.y + 18 }
+  }, NAME_TOOLTIP_DELAY)
+}
 const theme = useThemeVars()
 const themeMode = computed(() => settingStore.setting.theme)
 
@@ -340,8 +407,10 @@ function getRowIndex(e: MouseEvent | AnyTouchEvent) {
 }
 
 function onMouseMove(e: MouseEvent) {
+  lastPointer = { x: e.clientX, y: e.clientY }
   const [rowIndex] = getRowIndex(e)
   if (rowIndex === null) {
+    hideNameTooltip()
     return
   }
   if (tableStore.visibleStart <= rowIndex && rowIndex <= tableStore.visibleEnd) {
@@ -349,12 +418,20 @@ function onMouseMove(e: MouseEvent) {
     if (row) {
       hoverRowIndex.value = rowIndex
       scheduleDraw()
+      if (row.downloadDir && isNameColumn(e.clientX)) {
+        scheduleNameTooltip(row)
+      } else {
+        hideNameTooltip()
+      }
     }
+    return
   }
+  hideNameTooltip()
 }
 
 function onMouseLeave() {
   hoverRowIndex.value = null
+  hideNameTooltip()
   scheduleDraw()
 }
 
@@ -512,6 +589,32 @@ watch(
   position: sticky;
   top: 0;
   left: 0;
+}
+
+.name-tooltip {
+  position: fixed;
+  z-index: 4000;
+  max-width: 360px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-color, #e0e0e6);
+  border-radius: 6px;
+  background: var(--card-color, #fff);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 14%);
+  color: var(--text-color-2, #333);
+  font-size: 12px;
+  line-height: 1.5;
+  pointer-events: none;
+  word-break: break-all;
+
+  &__title {
+    margin-bottom: 2px;
+    color: var(--text-color-3, #999);
+  }
+
+  &__path {
+    color: var(--text-color-1, #333);
+    font-family: var(--mono-font-family, ui-monospace, monospace);
+  }
 }
 .canvas-body {
   transform: translateZ(0);

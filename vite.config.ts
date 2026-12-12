@@ -97,7 +97,11 @@ export default defineConfig(({ mode }) => {
         dts: true
       }),
       VitePWA({
-        registerType: 'prompt',
+        // 由 main.ts 手动注册，以便新版本就绪后立即接管并重载一次。
+        // 原来用 prompt 模式却又没有提示 UI，旧 Service Worker 会一直返回缓存里的
+        // 旧 index.html，导致替换服务器文件后页面仍跑旧代码（版本号不更新）。
+        registerType: 'autoUpdate',
+        injectRegister: null,
         includeAssets: ['transmission.svg', 'apple-touch-icon.png', 'pwa-192.png', 'pwa-512.png'],
         manifest: {
           name: 'Transmission Web',

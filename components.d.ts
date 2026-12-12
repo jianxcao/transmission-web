@@ -122,6 +122,7 @@ declare module 'vue' {
     TrackerLimitSettings: typeof import('./src/components/dialog/settings/TrackerLimitSettings.vue')['default']
     TrackerMenu: typeof import('./src/components/SiderbarView.vue/menus/TrackerMenu.vue')['default']
     TrackerTab: typeof import('./src/components/TorrentDetail/tabs/TrackerTab.vue')['default']
+    TrafficDialog: typeof import('./src/components/dialog/TrafficDialog.vue')['default']
     UpDownRatioCell: typeof import('./src/components/TorrentList/cells/UpDownRatioCell.vue')['default']
   }
 }

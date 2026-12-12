@@ -71,6 +71,35 @@
           <n-switch v-model:value="form.sequential_download" />
         </n-form-item>
       </n-form>
+
+      <n-el v-if="progress.active" class="add-dialog-progress" role="status" aria-live="polite">
+        <div class="add-dialog-progress__head">
+          <span>
+            {{
+              progress.done >= progress.total
+                ? $t('addDialog.progressDone', { done: progress.done, total: progress.total })
+                : $t('addDialog.progressRunning', { done: progress.done, total: progress.total })
+            }}
+          </span>
+          <span class="add-dialog-progress__percent">{{ progressPercent }}%</span>
+        </div>
+        <n-progress
+          type="line"
+          :percentage="progressPercent"
+          :height="8"
+          :show-indicator="false"
+          :status="progressStatus"
+        />
+        <div class="add-dialog-progress__detail">
+          <span>{{ $t('addDialog.progressAdded', { count: progress.added }) }}</span>
+          <span v-if="progress.duplicate > 0">
+            {{ $t('addDialog.progressDuplicate', { count: progress.duplicate }) }}
+          </span>
+          <span v-if="progress.failed > 0" class="add-dialog-progress__failed">
+            {{ $t('addDialog.progressFailed', { count: progress.failed }) }}
+          </span>
+        </div>
+      </n-el>
     </n-el>
     <template #action>
       <n-button @click="onCancel" :loading="loading">{{ $t('common.cancel') }}</n-button>
@@ -138,6 +167,55 @@ const magnetLinks = computed(() =>
 const confirmDisabled = computed(() =>
   props.type === 'file' ? selectedTorrentFiles.value.length === 0 : magnetLinks.value.length === 0
 )
+
+/**
+ * 批量添加进度：逐个提交时记录已完成数量与各结果计数。
+ * 只对多个种子生效（单个添加没有等待价值，也不该多出一条进度条）。
+ */
+const progress = reactive({
+  active: false,
+  total: 0,
+  done: 0,
+  added: 0,
+  duplicate: 0,
+  failed: 0
+})
+
+const progressPercent = computed(() => {
+  if (progress.total <= 0) {
+    return 0
+  }
+  return Math.min(100, Math.round((progress.done / progress.total) * 100))
+})
+
+const progressStatus = computed<'default' | 'success' | 'error'>(() => {
+  if (progress.done < progress.total) {
+    return 'default'
+  }
+  return progress.failed > 0 ? 'error' : 'success'
+})
+
+function startProgress(total: number) {
+  Object.assign(progress, {
+    active: total > 1,
+    total,
+    done: 0,
+    added: 0,
+    duplicate: 0,
+    failed: 0
+  })
+}
+
+function trackProgress(result: 'added' | 'duplicate' | 'failed') {
+  progress.done += 1
+  if (result === 'added') {
+    progress.added += 1
+  } else if (result === 'duplicate') {
+    progress.duplicate += 1
+  } else {
+    progress.failed += 1
+  }
+}
 
 const { downloadDirOptions } = useDownloadDirOptions()
 const labelsOptions = computed(() =>
@@ -295,8 +373,10 @@ async function onConfirm() {
       let added = 0
       let duplicate = 0
 
+      startProgress(total)
       for (const torrentFile of selectedTorrentFiles.value) {
         const result = await addTask(torrentFile.metainfo)
+        trackProgress(result)
         if (result === 'added') {
           added += 1
         } else if (result === 'duplicate') {
@@ -338,8 +418,10 @@ async function onConfirm() {
       let added = 0
       let duplicate = 0
 
+      startProgress(total)
       for (const item of magnetLinks.value) {
         const result = await addTask('', item)
+        trackProgress(result)
         if (result === 'added') {
           added += 1
         } else if (result === 'duplicate') {
@@ -384,6 +466,8 @@ watch(show, (v) => {
     magnetLink.value = ''
     uploadFileList.value = []
     selectedTorrentFiles.value = []
+    // 清掉上一次批量添加留下的进度，避免重开对话框时残留
+    Object.assign(progress, { active: false, total: 0, done: 0, added: 0, duplicate: 0, failed: 0 })
 
     // 如果是由拖拽唤起，提取待添加的文件并自动解析
     const droppedFiles = consumePendingFiles()
@@ -416,6 +500,43 @@ watch(show, (v) => {
     margin-top: 8px;
     font-size: 12px;
     color: var(--text-color-3);
+  }
+}
+
+.add-dialog-progress {
+  display: block;
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-color);
+
+  &__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 6px;
+    font-size: 12px;
+    color: var(--text-color-2);
+  }
+
+  &__percent {
+    flex: none;
+    color: var(--text-color-3);
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__detail {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    margin-top: 6px;
+    font-size: 12px;
+    color: var(--text-color-3);
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__failed {
+    color: var(--error-color, #d03050);
   }
 }
 </style>
