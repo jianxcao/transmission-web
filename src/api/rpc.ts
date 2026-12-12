@@ -46,6 +46,35 @@ const getBaseURL = () => {
 
 let sessionId = ''
 
+/**
+ * 服务器时钟与本地时钟的偏差（毫秒），由 RPC 响应头的 Date 推算。
+ *
+ * Transmission 不提供「服务器当前时间」字段，但 HTTP 响应一定带 Date 头（GMT）。
+ * 浏览器本地时钟被改错、或与服务器存在明显时差时，前端按时间做的统计会偏移，
+ * 因此用该偏差把采样时间统一到服务器时钟上。
+ */
+let serverClockOffset = 0
+
+/** 服务器时间相对本地的偏差（毫秒，正数表示服务器更快） */
+export const getServerClockOffset = () => serverClockOffset
+
+/** 以服务器时钟为准的当前时间戳；拿不到 Date 头时退化为本地时间 */
+export const serverNow = () => Date.now() + serverClockOffset
+
+/** 用响应头 Date 校准偏差，秒级精度足够（避免把网络抖动当成时钟偏差） */
+const syncServerClock = (dateHeader?: string) => {
+  if (!dateHeader) {
+    return
+  }
+  const serverMs = Date.parse(dateHeader)
+  if (!Number.isFinite(serverMs)) {
+    return
+  }
+  const diff = serverMs - Date.now()
+  // Date 头精确到秒，正常网络下偏差在 1 秒以内，视为一致
+  serverClockOffset = Math.abs(diff) <= 1500 ? 0 : Math.round(diff / 1000) * 1000
+}
+
 const instance: AxiosInstance = axios.create({
   baseURL: getBaseURL(),
   timeout: 600000
@@ -681,6 +710,8 @@ export async function callRpc<T = any>(
     if (res.status !== 200) {
       throw new Error('RPC failed')
     }
+    // 顺带校准服务器时钟（Date 头跨域时不可见，取不到就沿用上一次的偏差）
+    syncServerClock(res.headers?.date as string | undefined)
     return res.data
   } catch (error) {
     throw new Error('RPC failed')

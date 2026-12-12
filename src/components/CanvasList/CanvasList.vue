@@ -75,6 +75,8 @@ let lastScrollEvent: Event | null = null
 function onScrollRaw(e: Event) {
   const target = e.target as HTMLElement
   tableStore.setScroll(target.scrollTop, target.scrollLeft)
+  // 滚动后原来的气泡位置已失效，直接收起
+  canvasTableBodyRef.value?.hideNameTooltip()
 }
 
 // 优化的滚动事件处理，添加防抖

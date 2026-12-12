@@ -28,7 +28,8 @@
     "add": "Add",
     "save": "Save",
     "close": "Close",
-    "minutes": "minutes"
+    "minutes": "minutes",
+    "storageLocation": "Storage location"
   },
   "header": {
     "title": "Transmission Web"
@@ -79,7 +80,12 @@
     "readFileFailed": "Failed to read file",
     "readFileFailedCount": "Failed to read {count} files",
     "dropTorrentHint": "Drop torrent files here to add",
-    "dropTorrentSubHint": "Supports single or multiple .torrent files"
+    "dropTorrentSubHint": "Supports single or multiple .torrent files",
+    "progressRunning": "Adding {done} / {total}",
+    "progressDone": "Finished {done} / {total}",
+    "progressAdded": "Added {count}",
+    "progressDuplicate": "Duplicate {count}",
+    "progressFailed": "Failed {count}"
   },
   "deleteDialog": {
     "title": "Delete Torrent Confirmation",
@@ -131,6 +137,48 @@
     "activeTime": "Active Time",
     "trackerUpload": "Tracker Upload",
     "trackerUploadHint": "Attributed to the primary tracker; multi-tracker torrents are counted once to avoid double counting"
+  },
+  "trafficDialog": {
+    "title": "Transfer Activity",
+    "download": "Download",
+    "upload": "Upload",
+    "total": "Total",
+    "lastInterval": "Between logins",
+    "currentSession": "Today",
+    "average": "Daily average",
+    "thisLogin": "This login",
+    "lastLogin": "Previous login",
+    "gap": "Gap {v}",
+    "loginCount": "login #{n} today",
+    "activeTime": "Active {v}",
+    "restarts": "Transmission restarted {n}x",
+    "broken": "Counters were reset in this interval; the delta is unusable",
+    "noPrevious": "No previous record yet",
+    "noPreviousHint": "This is the first record. Next time you open this page, the upload/download delta since this login shows up here.",
+    "since": "Since {time}",
+    "duration": "Recorded for",
+    "perDayDown": "Download/day",
+    "perDayUp": "Upload/day",
+    "perDayTotal": "Total/day",
+    "coverage": "{days} days (since {date})",
+    "coveragePending": "Less than a day of history, daily average not computed yet",
+    "history": "Daily records",
+    "historyHint": "One row per day; repeated logins on the same day only add to the count",
+    "colDay": "Day",
+    "colLogins": "Logins",
+    "colDown": "Down",
+    "colUp": "Up",
+    "colGap": "Gap",
+    "colPerDay": "Per day",
+    "basis": "Time base: server clock (shown in your local timezone)",
+    "clockSkewAhead": "Server clock is {minutes} min ahead of this device; stats follow server time",
+    "clockSkewBehind": "Server clock is {minutes} min behind this device; stats follow server time",
+    "empty": "No data yet",
+    "emptyHint": "Reading server stats, one moment; the first record starts on your first visit",
+    "durDay": "{n}d",
+    "durHour": "{n}h",
+    "durMin": "{n}m",
+    "durSec": "{n}s"
   },
   "aboutDialog": {
     "title": "About Transmission Web",

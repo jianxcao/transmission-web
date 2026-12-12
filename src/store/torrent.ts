@@ -339,6 +339,30 @@ export const useTorrentStore = defineStore('torrent', () => {
     requestScrollToTorrent(targetId)
   }
 
+  /**
+   * 种子状态变化（例如执行校验后变成「校验中」）会让它不再匹配当前筛选条件、
+   * 从列表中消失，但它仍留在选中集合里：工具栏的删除/暂停等操作会作用到一个
+   * 看不见的种子上。列表结果一变化就把不可见的选中项剔掉。
+   */
+  function pruneInvisibleSelection() {
+    if (selectedKeys.value.length === 0) {
+      return
+    }
+    const visibleKeys = selectedKeys.value.filter((id) => mapFilterTorrentsIndex.value[id] !== undefined)
+    if (visibleKeys.length === selectedKeys.value.length) {
+      return
+    }
+    if (visibleKeys.length === 0) {
+      clearSelectedKeys()
+      return
+    }
+    setSelectedKeys(visibleKeys)
+  }
+
+  watch(mapFilterTorrentsIndex, () => {
+    pruneInvisibleSelection()
+  })
+
   function getTrackerHosts(torrent: Torrent) {
     return getTorrentTrackerSites(torrent, settingStore.setting.ignoredTrackerPrefixes)
   }

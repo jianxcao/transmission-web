@@ -28,7 +28,8 @@
     "add": "添加",
     "save": "保存",
     "close": "关闭",
-    "minutes": "分钟"
+    "minutes": "分钟",
+    "storageLocation": "存储目录"
   },
   "header": {
     "title": "Transmission Web"
@@ -79,7 +80,12 @@
     "readFileFailed": "读取文件失败",
     "readFileFailedCount": "{count} 个文件读取失败",
     "dropTorrentHint": "拖放种子文件到此处即可添加",
-    "dropTorrentSubHint": "支持单文件或多个 .torrent 文件批量添加"
+    "dropTorrentSubHint": "支持单文件或多个 .torrent 文件批量添加",
+    "progressRunning": "正在添加 {done} / {total}",
+    "progressDone": "已处理 {done} / {total}",
+    "progressAdded": "已添加 {count}",
+    "progressDuplicate": "重复 {count}",
+    "progressFailed": "失败 {count}"
   },
   "deleteDialog": {
     "title": "删除种子确认",
@@ -131,6 +137,48 @@
     "activeTime": "活动时间",
     "trackerUpload": "站点上传",
     "trackerUploadHint": "按主 Tracker 归属统计；多 Tracker 种子只计入一个站点，不会重复计算"
+  },
+  "trafficDialog": {
+    "title": "传输情况",
+    "download": "下载",
+    "upload": "上传",
+    "total": "合计",
+    "lastInterval": "上次登录区间",
+    "currentSession": "今天以来",
+    "average": "平均每天",
+    "thisLogin": "本次登录",
+    "lastLogin": "上次登录",
+    "gap": "间隔 {v}",
+    "loginCount": "当天第 {n} 次登录",
+    "activeTime": "活跃时长 {v}",
+    "restarts": "Transmission 重启 {n} 次",
+    "broken": "期间统计被重置，本行差值不可用",
+    "noPrevious": "暂无上次记录",
+    "noPreviousHint": "这是第一条记录。下次再打开页面时，这里会显示与本次登录之间的上传/下载差值。",
+    "since": "自 {time} 起",
+    "duration": "已记录时长",
+    "perDayDown": "日均下载",
+    "perDayUp": "日均上传",
+    "perDayTotal": "日均合计",
+    "coverage": "覆盖 {days} 天（自 {date} 起）",
+    "coveragePending": "记录时间不足一天，暂不计算日均",
+    "history": "每日记录",
+    "historyHint": "一天一条；当天多次登录只累加次数，不重复计入",
+    "colDay": "日期",
+    "colLogins": "登录",
+    "colDown": "下载",
+    "colUp": "上传",
+    "colGap": "间隔",
+    "colPerDay": "日均",
+    "basis": "时间基准：服务器时钟（时间按本机时区显示）",
+    "clockSkewAhead": "服务器时间比本机快 {minutes} 分钟，已按服务器时间统计",
+    "clockSkewBehind": "服务器时间比本机慢 {minutes} 分钟，已按服务器时间统计",
+    "empty": "暂无数据",
+    "emptyHint": "正在读取服务器统计，稍等片刻；首次使用需要打开一次页面才会开始记录",
+    "durDay": "{n} 天",
+    "durHour": "{n} 小时",
+    "durMin": "{n} 分钟",
+    "durSec": "{n} 秒"
   },
   "aboutDialog": {
     "title": "关于 Transmission Web",

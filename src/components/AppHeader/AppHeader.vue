@@ -108,6 +108,14 @@
     <div class="flex items-center gap-2">
       <LanguageSwitcher />
       <IconButton
+        v-if="!isMobile"
+        :tooltip="$t('trafficDialog.title')"
+        :aria-label="$t('trafficDialog.title')"
+        @click="onShowTraffic"
+        :icon="BarChartOutline"
+        :color="theme.primaryColor"
+      />
+      <IconButton
         :tooltip="$t('common.settings')"
         @click="onSetting"
         :icon="SettingsSharp"
@@ -126,6 +134,7 @@
     <ChangeDirDialog v-model:show="showChangeDirDialog" />
     <ChangeLables v-model:show="showChangeLabelDialog" />
     <SettingsDialog v-model:show="showSettingsDialog" />
+    <TrafficDialog v-model:show="showTrafficDialog" />
   </div>
 </template>
 <script setup lang="ts">
@@ -142,7 +151,8 @@ import {
   FolderOpenSharp,
   StarSharp,
   Pricetags,
-  SettingsSharp
+  SettingsSharp,
+  BarChartOutline
 } from '@vicons/ionicons5'
 import { useThemeVars } from 'naive-ui'
 import { rpc } from '@/api/rpc'
@@ -150,6 +160,7 @@ import { useMessage } from 'naive-ui'
 import { sleep } from '@/utils'
 import { priorityOptions } from './priority'
 import SettingsDialog from '../dialog/settings/SettingsDialog.vue'
+import TrafficDialog from '../dialog/TrafficDialog.vue'
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
 import { useIsSmallScreen } from '@/composables/useIsSmallScreen'
 import { useI18n } from 'vue-i18n'
@@ -173,6 +184,7 @@ watch(showDroppedAddDialog, (val) => {
 const showChangeDirDialog = ref(false)
 const showChangeLabelDialog = ref(false)
 const showSettingsDialog = ref(false)
+const showTrafficDialog = ref(false)
 const isMobile = useIsSmallScreen()
 const router = useRouter()
 const onAddMagnet = () => {
@@ -269,6 +281,10 @@ const onLayoutBottom = () => {
   emit('layoutBottom')
 }
 
+const onShowTraffic = () => {
+  showTrafficDialog.value = true
+}
+
 const onMobileActionSelect = async (key: string) => {
   switch (key) {
     case 'addMagnet':
@@ -306,6 +322,9 @@ const onMobileActionSelect = async (key: string) => {
       break
     case 'priority-1':
       await onSelectPriority(-1)
+      break
+    case 'traffic':
+      onShowTraffic()
       break
   }
 }
