@@ -19,7 +19,8 @@ import {
   PauseCircle,
   Pricetags,
   StarSharp,
-  Magnet
+  Magnet,
+  BarChartOutline
 } from '@vicons/ionicons5'
 import { useThemeVars } from 'naive-ui'
 import { priorityOptions } from './priority'
@@ -103,6 +104,15 @@ const mobileActionOptions = computed(() => [
       ...item,
       key: `priority${item.key}`
     }))
+  },
+  {
+    type: 'divider',
+    key: 'd3'
+  },
+  {
+    label: $t('trafficDialog.title'),
+    key: 'traffic',
+    icon: renderIcon(BarChartOutline, theme.value.primaryColor)
   }
 ])
 

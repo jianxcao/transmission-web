@@ -7,13 +7,19 @@ export type DownloadDirOption = string | AutoCompleteOption | AutoCompleteGroupO
 /**
  * 统一计算下载目录联想选项
  *
- * - 自定义目录字典（customDownloadDirs）始终展示，置于列表顶部
- * - 历史下载目录由开关 enableDownloadDirSuggestions 控制
+ * - 自定义目录字典（customDownloadDirs）始终展示，置于列表顶部并保留用户配置顺序
+ * - 历史下载目录由开关 enableDownloadDirSuggestions 控制，按目录名自然排序，避免随出现先后忽上忽下
  * - 同一个目录优先以自定义字典中的标签呈现，避免重复
  */
 export function useDownloadDirOptions() {
   const torrentStore = useTorrentStore()
   const settingStore = useSettingStore()
+  // 数字按数值比较（/downloads/2 排在 /downloads/10 前面），忽略大小写
+  const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
+  // 轮询刷新会重算本 computed，内容没变时复用同一数组引用，
+  // 否则下拉列表每次都重建选项，滚动位置容易被拉回去
+  let lastSignature = ''
+  let lastOptions: DownloadDirOption[] = []
 
   const downloadDirOptions = computed<DownloadDirOption[]>(() => {
     const customDirs = (settingStore.setting.customDownloadDirs ?? [])
@@ -32,21 +38,33 @@ export function useDownloadDirOptions() {
     })
 
     if (settingStore.setting.enableDownloadDirSuggestions !== false) {
-      torrentStore.downloadDirOptions
+      const historyDirs = torrentStore.downloadDirOptions
         .filter((item: any) => item.key !== 'all')
-        .forEach((item: any) => {
+        .map((item: any) => {
           const value = item.key as string
-          if (!value || seen.has(value)) {
-            return
-          }
-          seen.add(value)
-          options.push({
-            label: typeof item.label === 'string' ? item.label.replace(/（.*?）/, '') : value,
-            value
-          })
+          const label = typeof item.label === 'string' ? item.label.replace(/（.*?）/, '') : value
+          return { label, value }
         })
+        .filter((item) => item.value && !seen.has(item.value))
+        .sort((a, b) => collator.compare(a.label, b.label))
+
+      historyDirs.forEach((item) => {
+        if (seen.has(item.value)) {
+          return
+        }
+        seen.add(item.value)
+        options.push(item)
+      })
     }
 
+    const signature = options
+      .map((item) => (typeof item === 'string' ? item : `${String(item.label)}\u0000${String(item.value)}`))
+      .join('\u0001')
+    if (signature === lastSignature && lastOptions.length === options.length) {
+      return lastOptions
+    }
+    lastSignature = signature
+    lastOptions = options
     return options
   })
 
