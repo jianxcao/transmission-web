@@ -216,9 +216,13 @@ export const useTrafficStore = defineStore('traffic', () => {
         pushSnapshot(next)
         return
       }
+      // 时钟回拨或向西跨时区导致日期倒退时不追加乱序快照
+      if (today < last.day) {
+        return
+      }
       const reset = uploaded < last.up || downloaded < last.down
       // 页面常驻跨天时自动切出新的一天快照，避免长期不刷新导致多天堆在「今天以来」里
-      if (last.day !== today) {
+      if (today > last.day) {
         pushSnapshot(reset ? { ...next, reset: true } : next)
         return
       }
@@ -232,6 +236,10 @@ export const useTrafficStore = defineStore('traffic', () => {
     if (!last) {
       // 第一次使用：今天首次登录即为记录起点
       pushSnapshot(next)
+      return
+    }
+
+    if (today < last.day) {
       return
     }
 
@@ -256,7 +264,7 @@ export const useTrafficStore = defineStore('traffic', () => {
       return
     }
 
-    // 跨天：新增当天的一条记录
+    // 跨天（today > last.day）：新增当天的一条记录
     pushSnapshot(next)
   }
 
@@ -327,8 +335,10 @@ export const useTrafficStore = defineStore('traffic', () => {
   /** 记录期总览：汇总全部有效区间与当前时段，用于「平均每天」（自动跳过计数重置导致的损坏区间） */
   const overall = computed(() => {
     const first = snapshots.value[0] ?? null
-    const now = live.value
-    if (!first || !now) {
+    if (!first) {
+      return null
+    }
+    if (!live.value && intervals.value.length === 0) {
       return null
     }
     let up = 0

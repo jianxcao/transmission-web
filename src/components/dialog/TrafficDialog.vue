@@ -37,19 +37,27 @@
                 <div :class="$style.metrics">
                   <div :class="$style.metric">
                     <span :class="$style.metricLabel">{{ t('trafficDialog.download') }}</span>
-                    <span :class="$style.metricValue" :style="{ color: DOWN_COLOR }">{{ formatSize(lastInterval.down) }}</span>
+                    <span :class="$style.metricValue" :style="{ color: DOWN_COLOR }">{{
+                      lastInterval.broken ? '—' : formatSize(lastInterval.down)
+                    }}</span>
                   </div>
                   <div :class="$style.metric">
                     <span :class="$style.metricLabel">{{ t('trafficDialog.upload') }}</span>
-                    <span :class="$style.metricValue" :style="{ color: UP_COLOR }">{{ formatSize(lastInterval.up) }}</span>
+                    <span :class="$style.metricValue" :style="{ color: UP_COLOR }">{{
+                      lastInterval.broken ? '—' : formatSize(lastInterval.up)
+                    }}</span>
                   </div>
                   <div :class="$style.metric">
                     <span :class="$style.metricLabel">{{ t('trafficDialog.perDayDown') }}</span>
-                    <span :class="$style.metricValue" :style="{ color: DOWN_COLOR }">{{ perDay(lastInterval.down, lastInterval.ms) }}</span>
+                    <span :class="$style.metricValue" :style="{ color: DOWN_COLOR }">{{
+                      lastInterval.broken ? '—' : perDay(lastInterval.down, lastInterval.ms)
+                    }}</span>
                   </div>
                   <div :class="$style.metric">
                     <span :class="$style.metricLabel">{{ t('trafficDialog.perDayUp') }}</span>
-                    <span :class="$style.metricValue" :style="{ color: UP_COLOR }">{{ perDay(lastInterval.up, lastInterval.ms) }}</span>
+                    <span :class="$style.metricValue" :style="{ color: UP_COLOR }">{{
+                      lastInterval.broken ? '—' : perDay(lastInterval.up, lastInterval.ms)
+                    }}</span>
                   </div>
                 </div>
                 <div :class="$style.meta">
@@ -134,10 +142,12 @@
               <div v-for="item in historyIntervals" :key="item.day + item.to" :class="$style.row">
                 <span :class="$style.colDay">{{ item.day.slice(5) }}</span>
                 <span :class="$style.colNum">{{ item.logins }}</span>
-                <span :class="[$style.colNum, $style.numDown]">{{ formatSize(item.down) }}</span>
-                <span :class="[$style.colNum, $style.numUp]">{{ formatSize(item.up) }}</span>
+                <span :class="[$style.colNum, $style.numDown]">{{ item.broken ? '—' : formatSize(item.down) }}</span>
+                <span :class="[$style.colNum, $style.numUp]">{{ item.broken ? '—' : formatSize(item.up) }}</span>
                 <span :class="$style.colNum">{{ fmtDuration(item.ms) }}</span>
-                <span :class="[$style.colNum, $style.colPerDay]">{{ perDay(item.up + item.down, item.ms) }}</span>
+                <span :class="[$style.colNum, $style.colPerDay]">{{
+                  item.broken ? '—' : perDay(item.up + item.down, item.ms)
+                }}</span>
                 <span v-if="item.broken" :class="$style.rowWarn">{{ t('trafficDialog.broken') }}</span>
               </div>
             </div>

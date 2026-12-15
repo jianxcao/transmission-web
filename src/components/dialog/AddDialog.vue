@@ -3,7 +3,9 @@
     v-model:show="show"
     preset="dialog"
     :title="$t('addDialog.title')"
-    :close-on-esc="true"
+    :close-on-esc="!loading"
+    :mask-closable="!loading"
+    :closable="!loading"
     @close="onCancel"
     style="width: 90vw; max-width: 600px; padding: 12px"
   >
