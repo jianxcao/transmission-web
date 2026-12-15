@@ -19,9 +19,9 @@ import { useSettingStore } from './setting'
  * - 也正因为如此，「今天」这条记录只代表从今天首次登录到下一次登录（或到现在）
  *   的增量，中途的登录次数只作参考，不切分流量。
  *
- * 时间基准：采样时刻统一取服务器时钟（由 RPC 响应头的 Date 推算），展示时按本机
- * 时区格式化，避免本机时钟不准导致时长失真。按天分组用服务器时钟 + UTC+8 的日历日，
- * 分组只决定数据落在哪一行，不影响总量与日均的准确性。
+ * 时间基准：采样时刻统一取服务器时钟（由 RPC 响应头的 Date 推算），按本机
+ * 时区做日历日分组和格式化展示，避免本机时钟不准导致时长失真，也避免跨时区
+ * 用户出现日期列与登录时间错位。
  *
  * 已知边界：
  * 1. 若在两条记录之间手动「重置统计」，累计计数归零，差值会变负——这类记录标记为
@@ -40,10 +40,12 @@ export interface ITrafficSnapshot {
   runs: number
   /** 累计活跃秒数（cumulative-stats.secondsActive） */
   active: number
-  /** 该记录所属日期（服务器时间 UTC+8，YYYY-MM-DD） */
+  /** 该记录所属日期（按本机时区换算的 YYYY-MM-DD） */
   day: string
   /** 当天登录次数 */
   logins: number
+  /** 当天最近一次记录登录的时刻（用于 REFRESH_GAP 刷新防抖） */
+  lastSeen?: number
   /** 该记录紧跟在一次计数重置之后，与上一条的差值不可信 */
   reset?: boolean
 }
@@ -80,8 +82,6 @@ const MAX_SNAPSHOTS = 60
 /** 同一天内该间隔内的再次打开视为刷新，不计入登录次数 */
 const REFRESH_GAP = 2 * 60 * 1000
 const DAY_MS = 24 * 60 * 60 * 1000
-/** 按天分组用的日历日偏移：服务器时间 + 8h（只看落在哪一行，不影响总量） */
-const DAY_OFFSET_MS = 8 * 60 * 60 * 1000
 
 const asNum = (value: unknown) => {
   const n = Number(value)
@@ -90,10 +90,10 @@ const asNum = (value: unknown) => {
 
 const pad2 = (n: number) => String(n).padStart(2, '0')
 
-/** 日期键（服务器时间 + 8h 的日历日） */
+/** 日期键（服务器时间戳按本机时区换算的日历日，与 UI 展示时间保持一致） */
 const dayKey = (ts: number) => {
-  const d = new Date(ts + DAY_OFFSET_MS)
-  return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`
+  const d = new Date(ts)
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
 }
 
 interface IPersistPayload {
@@ -145,6 +145,7 @@ export const useTrafficStore = defineStore('traffic', () => {
           active: asNum(item?.active),
           day: typeof item?.day === 'string' && item.day ? item.day : dayKey(asNum(item?.t)),
           logins: Math.max(1, asNum(item?.logins)),
+          lastSeen: asNum(item?.lastSeen) || asNum(item?.t),
           reset: Boolean(item?.reset)
         }))
         .filter((item) => item.t > 0)
@@ -197,16 +198,37 @@ export const useTrafficStore = defineStore('traffic', () => {
     load()
     clockSkew.value = getServerClockOffset()
     const today = dayKey(at)
-    const next: ITrafficSnapshot = { t: at, up: uploaded, down: downloaded, runs, active, day: today, logins: 1 }
+    const next: ITrafficSnapshot = {
+      t: at,
+      up: uploaded,
+      down: downloaded,
+      runs,
+      active,
+      day: today,
+      logins: 1,
+      lastSeen: at
+    }
     live.value = next
 
+    const last = snapshots.value[snapshots.value.length - 1]
     if (loginHandled) {
-      // 页面已打开着，后续轮询只更新实时值，不再产生新的记录
+      if (!last) {
+        pushSnapshot(next)
+        return
+      }
+      const reset = uploaded < last.up || downloaded < last.down
+      // 页面常驻跨天时自动切出新的一天快照，避免长期不刷新导致多天堆在「今天以来」里
+      if (last.day !== today) {
+        pushSnapshot(reset ? { ...next, reset: true } : next)
+        return
+      }
+      if (reset) {
+        replaceLast({ ...next, logins: last.logins, reset: true })
+      }
       return
     }
     loginHandled = true
 
-    const last = snapshots.value[snapshots.value.length - 1]
     if (!last) {
       // 第一次使用：今天首次登录即为记录起点
       pushSnapshot(next)
@@ -225,10 +247,11 @@ export const useTrafficStore = defineStore('traffic', () => {
     }
 
     if (last.day === today) {
-      // 同一天再次登录：只累加登录次数，保留当天首次登录的基线，避免当天出现多条
-      const counted = at - last.t >= REFRESH_GAP ? last.logins + 1 : last.logins
-      if (counted !== last.logins) {
-        replaceLast({ ...last, logins: counted })
+      // 同一天再次登录：按距上一次登录（lastSeen）的间隔防抖，只累加登录次数，保留当天首次登录的基线
+      const prevSeen = last.lastSeen ?? last.t
+      const counted = at - prevSeen >= REFRESH_GAP ? last.logins + 1 : last.logins
+      if (counted !== last.logins || last.lastSeen !== at) {
+        replaceLast({ ...last, logins: counted, lastSeen: at })
       }
       return
     }
@@ -301,16 +324,33 @@ export const useTrafficStore = defineStore('traffic', () => {
     }
   })
 
-  /** 记录期总览：第一条记录 → 当前，用于「平均每天」 */
+  /** 记录期总览：汇总全部有效区间与当前时段，用于「平均每天」（自动跳过计数重置导致的损坏区间） */
   const overall = computed(() => {
     const first = snapshots.value[0] ?? null
     const now = live.value
     if (!first || !now) {
       return null
     }
-    const up = Math.max(0, now.up - first.up)
-    const down = Math.max(0, now.down - first.down)
-    const ms = Math.max(0, now.t - first.t)
+    let up = 0
+    let down = 0
+    let ms = 0
+    let active = 0
+    for (const item of intervals.value) {
+      if (item.broken) {
+        continue
+      }
+      up += item.up
+      down += item.down
+      ms += item.ms
+      active += item.active
+    }
+    const cur = currentSession.value
+    if (cur && !cur.broken) {
+      up += cur.up
+      down += cur.down
+      ms += cur.ms
+      active += cur.active
+    }
     const days = ms / DAY_MS
     return {
       since: first.t,
@@ -319,14 +359,14 @@ export const useTrafficStore = defineStore('traffic', () => {
       up,
       down,
       total: up + down,
-      active: Math.max(0, now.active - first.active),
+      active,
       perDay: {
         up: days > 0 ? up / days : 0,
         down: days > 0 ? down / days : 0,
         total: days > 0 ? (up + down) / days : 0
       },
-      /** 间隔太短时日均没有意义，UI 据此显示占位符 */
-      enough: days >= 0.02
+      /** 记录满一天后再展示日均，与「记录时间不足一天，暂不计算日均」文案保持一致 */
+      enough: days >= 1
     }
   })
 

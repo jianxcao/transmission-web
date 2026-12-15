@@ -356,7 +356,12 @@ export const useTorrentStore = defineStore('torrent', () => {
       clearSelectedKeys()
       return
     }
+    const preservedLastKey =
+      lastSelectedKey.value !== null && visibleKeys.includes(lastSelectedKey.value)
+        ? lastSelectedKey.value
+        : visibleKeys[visibleKeys.length - 1]
     setSelectedKeys(visibleKeys)
+    setLastSelectedKey(preservedLastKey)
   }
 
   watch(mapFilterTorrentsIndex, () => {

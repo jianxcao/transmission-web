@@ -7,10 +7,9 @@ export type DownloadDirOption = string | AutoCompleteOption | AutoCompleteGroupO
 /**
  * 统一计算下载目录联想选项
  *
- * - 自定义目录字典（customDownloadDirs）始终展示，置于列表顶部
- * - 历史下载目录由开关 enableDownloadDirSuggestions 控制
+ * - 自定义目录字典（customDownloadDirs）始终展示，置于列表顶部并保留用户配置顺序
+ * - 历史下载目录由开关 enableDownloadDirSuggestions 控制，按目录名自然排序，避免随出现先后忽上忽下
  * - 同一个目录优先以自定义字典中的标签呈现，避免重复
- * - 两组内部均按目录名排序，避免历史目录按出现先后忽上忽下
  */
 export function useDownloadDirOptions() {
   const torrentStore = useTorrentStore()
@@ -26,7 +25,6 @@ export function useDownloadDirOptions() {
     const customDirs = (settingStore.setting.customDownloadDirs ?? [])
       .map((item) => (typeof item === 'string' ? item.trim() : ''))
       .filter(Boolean)
-      .sort((a, b) => collator.compare(a, b))
 
     const seen = new Set<string>()
     const options: DownloadDirOption[] = []

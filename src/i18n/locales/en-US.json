@@ -28,8 +28,7 @@
     "add": "Add",
     "save": "Save",
     "close": "Close",
-    "minutes": "minutes",
-    "storageLocation": "Storage location"
+    "minutes": "minutes"
   },
   "header": {
     "title": "Transmission Web"

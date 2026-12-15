@@ -8,7 +8,7 @@
     style="width: 680px; max-width: 94vw"
   >
     <n-spin :show="loading">
-      <div :class="$style.body">
+      <n-el tag="div" :class="$style.body">
         <template v-if="hasData">
           <!-- 两次登录的位置关系，一眼看清差值的起止 -->
           <div :class="$style.head">
@@ -93,15 +93,21 @@
             <div :class="$style.metrics">
               <div :class="$style.metric">
                 <span :class="$style.metricLabel">{{ t('trafficDialog.perDayDown') }}</span>
-                <span :class="$style.metricValue" :style="{ color: DOWN_COLOR }">{{ perDay(overall?.down, overall?.ms) }}</span>
+                <span :class="$style.metricValue" :style="{ color: DOWN_COLOR }">{{
+                  overall?.enough ? perDay(overall.down, overall.ms) : '—'
+                }}</span>
               </div>
               <div :class="$style.metric">
                 <span :class="$style.metricLabel">{{ t('trafficDialog.perDayUp') }}</span>
-                <span :class="$style.metricValue" :style="{ color: UP_COLOR }">{{ perDay(overall?.up, overall?.ms) }}</span>
+                <span :class="$style.metricValue" :style="{ color: UP_COLOR }">{{
+                  overall?.enough ? perDay(overall.up, overall.ms) : '—'
+                }}</span>
               </div>
               <div :class="$style.metric">
                 <span :class="$style.metricLabel">{{ t('trafficDialog.perDayTotal') }}</span>
-                <span :class="$style.metricValue">{{ perDay(overall?.total, overall?.ms) }}</span>
+                <span :class="$style.metricValue">{{
+                  overall?.enough ? perDay(overall.total, overall.ms) : '—'
+                }}</span>
               </div>
               <div :class="$style.metric">
                 <span :class="$style.metricLabel">{{ t('trafficDialog.total') }}</span>
@@ -147,7 +153,7 @@
           <div :class="$style.emptyTitle">{{ t('trafficDialog.empty') }}</div>
           <div :class="$style.emptyHint">{{ t('trafficDialog.emptyHint') }}</div>
         </div>
-      </div>
+      </n-el>
     </n-spin>
   </n-modal>
 </template>
@@ -443,8 +449,8 @@ function perDay(bytes: number | undefined | null, ms: number | undefined | null)
   top: 0;
   z-index: 1;
   font-size: 11px;
-  opacity: 0.6;
-  background: var(--card-color, rgba(128, 128, 128, 0.06));
+  color: var(--text-color-3);
+  background: var(--card-color);
 }
 
 .colDay,

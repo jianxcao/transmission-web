@@ -20,6 +20,9 @@ export const setDomain = (d: string) => {
   if (!d) {
     return
   }
+  if (domain !== d) {
+    serverClockOffset = 0
+  }
   domain = d
   instance.defaults.baseURL = getBaseURL()
 }

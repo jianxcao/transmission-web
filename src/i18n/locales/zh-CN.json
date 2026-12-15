@@ -28,8 +28,7 @@
     "add": "添加",
     "save": "保存",
     "close": "关闭",
-    "minutes": "分钟",
-    "storageLocation": "存储目录"
+    "minutes": "分钟"
   },
   "header": {
     "title": "Transmission Web"
