@@ -89,6 +89,16 @@ const selectDir = (key: string) => {
     cursor: pointer;
   }
 
+  .dir-menu-row.is-group {
+    padding: 0 19px 0 8px;
+
+    .n-icon:first-child {
+      width: 24px;
+      display: inline-flex;
+      justify-content: center;
+    }
+  }
+
   .dir-menu-row:hover {
     background: var(--dir-hover);
   }
